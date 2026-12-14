@@ -1,0 +1,411 @@
+---
+title: "Cab Fares and Surge Pricing in Indian Cities"
+author: "Adithya Sajeevan"
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    toc: false
+    number_sections: true
+    fig_caption: true
+    keep_tex: true
+    extra_dependencies: ["longtable", "booktabs"]
+knit: (function(inputFile, encoding) {
+  rmarkdown::render(inputFile,
+                    encoding = encoding,
+                    output_file = "Project1.pdf",
+                    output_dir = "C:/Users/adith/OneDrive/Documents/CMI_MS_DS/Sem1/VISU/Project_1") })
+geometry: margin=0.75in
+fontsize: 10pt
+header-includes:
+  - \usepackage{booktabs}
+  - \usepackage{float}
+  - \usepackage{caption}
+  - \captionsetup{font=small}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = "C:/Users/adith/OneDrive/Documents/CMI_MS_DS/Sem1/VISU/Project_1")
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  fig.align = "center",
+  fig.width = 6.2,
+  fig.height = 3.5,
+  out.width = "0.92\\linewidth"
+)
+
+
+# Plot colours
+univariate_blue <- "#2F75B5"
+bivariate_blue <- "#2F75B5"
+boxplot_fill <- "#CCE6FF"
+bivariate_pink <- "#FC03DB"
+
+
+library(ggplot2)
+library(dplyr)
+library(knitr)
+
+# 1. Print exactly where R is looking right now
+print(paste("R is looking in:", getwd()))
+
+# 2. List all files R can actually see in this folder
+# print("Files in this folder:")
+# print(list.files())
+
+cab <- read.csv("UrbanCabFare.csv", stringsAsFactors = FALSE)
+cab$Ride_Date <- as.Date(cab$Ride_Date, format = "%d-%m-%Y")
+
+# Ordered factors used in the plots.
+cab$Traffic_Level <- factor(cab$Traffic_Level,
+                             levels = c("Low", "Medium", "High", "Jam"))
+cab$Day_of_Week <- factor(cab$Day_of_Week,
+                           levels = c("Monday", "Tuesday", "Wednesday",
+                                      "Thursday", "Friday", "Saturday", "Sunday"))
+```
+
+# Introduction
+
+## Problem Statement
+
+App-based cab services use variable pricing, and the final amount paid for a ride may depend on the trip itself as well as the market conditions at the booking time. In particular, trip distance, vehicle type, traffic conditions, number of ride requests and surge multipliers are various factors associated with the observed fare. Understanding these relationships can help describe how ride prices vary across Indian cities and under different levels of demand pressure.
+
+This project uses **UrbanCabFare** dataset containing 1000 synthetic ride-hailing records across six major Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune) to conduct an exploratory study of cab fares and surge pricing. The analysis is deliberately focused on associations visible in the observed data rather than on causal claims.
+
+## Objectives
+
+1. Describe the distribution of final fare, trip distance, traffic status and surge multipliers.
+2. Analyse how trip distance, vehicle type, city and surge multiplier are associated with final fare.
+3. Analyse the relationship between demand-supply ratio and surge pricing.
+4. Analyse how the relationship between distance and fare changes with surge multiplier.
+5. Analyse how the relationship between demand-supply ratio and fare changes with traffic status.
+
+## Proposed Analytic Approach
+
+First, uni-variate plots are used to understand individual variables. Next, bivariate plots examine pairwise relationships. Finally, multivariate plots combine several variables to determine whether important patterns remain visible after considering another factor such as surge multiplier or traffic status. Descriptive statistics and correlations are used to support the visual findings.
+
+# Data Description
+
+The uploaded CSV contains **`r nrow(cab)` ride records and `r ncol(cab)` variables**. The ride dates span over one year starting from **`r format(min(cab$Ride_Date), "%d %b %Y")` to `r format(max(cab$Ride_Date), "%d %b %Y")`**, with six cities represented. Fifteen observations have a missing `Driver_Name`; no missing values occur in the variables used for the main fare and surge analysis.
+
+## Variables
+
+```{r variable-table}
+variable_table <- data.frame(
+  Variable = names(cab),
+  Type = c("Identifier", "Categorical", "Categorical", "Date", "Numerical",
+           "Categorical", "Numerical", "Categorical", "Categorical",
+           "Numerical", "Numerical", "Numerical", "Numerical", "Numerical",
+           "Numerical", "Numerical"),
+  Description = c(
+    "Unique user identifier",
+    "Driver name",
+    "City of the ride",
+    "Date of the ride",
+    "Hour at which the ride occurs",
+    "Day of the week",
+    "Trip distance in kilometres",
+    "Observed traffic condition",
+    "Vehicle type used for the ride",
+    "Number of active drivers at the time",
+    "Number of ride requests at the time",
+    "Ride requests relative to active drivers",
+    "Trip duration in minutes",
+    "Base fare before surge multiplier",
+    "Multiplier applied under dynamic pricing",
+    "Final fare paid for the ride"
+  )
+)
+kable(variable_table, format = "latex", booktabs = TRUE,
+      col.names = c("Variable", "Type", "Description"),
+      longtable = TRUE, escape = TRUE)
+```
+
+## Numerical Summary
+
+```{r summary-table}
+num_summary <- cab %>%
+  summarise(
+    Distance_km = mean(Distance_km),
+    Trip_Duration = mean(Trip_Duration),
+    Demand_Supply_Ratio = mean(Demand_Supply_Ratio),
+    Base_Fare = mean(Base_Fare),
+    Surge_Multiplier = mean(Surge_Multiplier),
+    Final_Fare = mean(Final_Fare)
+  )
+
+summary_out <- data.frame(
+  Variable = c("Distance (km)", "Trip duration (min)",
+               "Demand-supply ratio", "Base fare (INR)",
+               "Surge multiplier", "Final fare (INR)"),
+  Mean = c(
+    mean(cab$Distance_km), mean(cab$Trip_Duration),
+    mean(cab$Demand_Supply_Ratio), mean(cab$Base_Fare),
+    mean(cab$Surge_Multiplier), mean(cab$Final_Fare)
+  ),
+  Median = c(
+    median(cab$Distance_km), median(cab$Trip_Duration),
+    median(cab$Demand_Supply_Ratio), median(cab$Base_Fare),
+    median(cab$Surge_Multiplier), median(cab$Final_Fare)
+  ),
+  Min = c(
+    min(cab$Distance_km), min(cab$Trip_Duration),
+    min(cab$Demand_Supply_Ratio), min(cab$Base_Fare),
+    min(cab$Surge_Multiplier), min(cab$Final_Fare)
+  ),
+  Max = c(
+    max(cab$Distance_km), max(cab$Trip_Duration),
+    max(cab$Demand_Supply_Ratio), max(cab$Base_Fare),
+    max(cab$Surge_Multiplier), max(cab$Final_Fare)
+  )
+)
+summary_out$Mean <- round(summary_out$Mean, 2)
+summary_out$Median <- round(summary_out$Median, 2)
+kable(summary_out, format = "latex", booktabs = TRUE, row.names = FALSE)
+```
+
+# Exploratory Data Analysis
+
+## Univariate Analysis
+
+### Final Fare
+
+```{r final-fare-hist, fig.cap="Distribution of Final Cab Fares.", fig.pos="H"}
+ggplot(cab, aes(x = Final_Fare)) +
+  geom_histogram(
+    bins = 30,
+    fill = univariate_blue,
+    color = "white"
+  ) +
+  geom_vline(
+    aes(xintercept = mean(Final_Fare)),
+    linetype = "dashed",
+    color = univariate_blue
+  ) +
+  labs(
+    x = "Final Fare (INR)",
+    y = "Number of Rides",
+    title = "Final Cab Fare Distribution"
+  ) +
+  theme_minimal(base_size = 10)
+```
+
+The final fare ranges from `r round(min(cab$Final_Fare), 2)` to `r round(max(cab$Final_Fare), 2)` INR. The distribution is right-skewed: many rides lie in the lower and middle fare range, while a smaller number of rides extend toward substantially higher fares. This indicates that a single average fare does not fully describe the spread of ride prices.
+
+### Trip Distance
+
+```{r distance-hist, fig.cap="Distribution of Trip Distance.", fig.pos="H"}
+ggplot(cab, aes(x = Distance_km)) +
+  geom_histogram(
+    bins = 28,
+    fill = univariate_blue,
+    color = "white"
+  ) +
+  geom_vline(
+    aes(xintercept = mean(Distance_km)),
+    linetype = "dashed",
+    color = univariate_blue
+  ) +
+  labs(
+    x = "Distance (km)",
+    y = "Number of Rides",
+    title = "Trip Distance Distribution"
+  ) +
+  theme_minimal(base_size = 10)
+```
+
+The trip distance ranges from `r round(min(cab$Distance_km), 2)` km and `r round(max(cab$Distance_km), 2)` km. The average trip distance is `r round(mean(cab$Distance_km), 2)` km and the median is `r round(median(cab$Distance_km), 2)` km. The observations cover a fairly broad distance range, which makes it suitable for exploring variation in final fare.
+
+### Surge Multiplier
+
+```{r surge-bar, fig.cap="Observed Frequencies of Surge Multipliers.", fig.pos="H"}
+ggplot(cab, aes(x = factor(Surge_Multiplier))) +
+  geom_bar(
+    fill = univariate_blue,
+    color = "white"
+  ) +
+  labs(
+    x = "Surge Multiplier",
+    y = "Number of Rides",
+    title = "Surge Multiplier Distribution"
+  ) +
+  theme_minimal(base_size = 10)
+```
+
+A surge multiplier of 1.0 occurs in `r sum(cab$Surge_Multiplier == 1.0)` rides (`r round(mean(cab$Surge_Multiplier == 1.0)*100, 1)`%). The remaining observations are spread across higher multiplier levels up to 2.0. The discrete nature of this variable suggests that grouped comparisons such as boxplots are appropriate for studying the variation in final fare by it.
+
+## Bivariate Analysis
+
+### Final Fare vs Trip Distance
+
+```{r distance-fare, fig.cap="Association between Trip Distance and Final Fare.", fig.pos="H"}
+ggplot(cab, aes(x = Distance_km, y = Final_Fare)) +
+  geom_point(
+    alpha = 0.50,
+    color = bivariate_blue
+  ) +
+  labs(
+    x = "Distance (km)",
+    y = "Final fare (INR)",
+    title = "Final Fare vs Trip Distance"
+  ) +
+  theme_minimal(base_size = 10)
+```
+
+Trip distance has a strong positive linear association with final fare in this dataset. The Pearson correlation is `r round(cor(cab$Distance_km, cab$Final_Fare), 3)`. Thus, longer rides generally have higher observed fares, although there is considerable vertical variation around the trend.
+
+### Final Fare vs Surge Multiplier
+
+```{r surge-fare-box, fig.cap="Final Fare Distributions at Different Surge Multipliers.", fig.pos="H"}
+ggplot(cab, aes(x = factor(Surge_Multiplier), y = Final_Fare)) +
+  geom_boxplot(
+    fill = boxplot_fill,
+    color = bivariate_blue
+  ) +
+  stat_summary(
+    fun = "median",
+    geom = "text",
+    aes(label = after_stat(round(y, 2))),
+    vjust = -0.5,
+    color = bivariate_blue,
+    size = 2.5
+  ) +
+  labs(
+    x = "Surge Multiplier",
+    y = "Final Fare (INR)",
+    title = "Final Fare vs Surge Multiplier"
+  ) +
+  theme_minimal(base_size = 10)
+```
+
+The fare distribution generally shifts upward as the surge multiplier increases. For example, the mean final fare is approximately `r round(mean(cab$Final_Fare[cab$Surge_Multiplier == 1.0]), 2)` INR at a multiplier of 1.0 and `r round(mean(cab$Final_Fare[cab$Surge_Multiplier == 1.9]), 2)` INR at 1.9. The pattern is not perfectly monotone at every adjacent level, which is consistent with the fact that the underlying base fares also vary from ride to ride.
+
+<!-- ### Final Fare vs Vehicle Type -->
+
+<!-- ```{r vehicle-fare-box, fig.cap="Final Fare Distributions by Vehicle Type.", fig.pos="H"} -->
+<!-- ggplot(cab, aes(x = Type_of_vehicle, y = Final_Fare)) + -->
+<!--   geom_boxplot( -->
+<!--     fill = boxplot_fill, -->
+<!--     color = bivariate_blue -->
+<!--   ) + -->
+<!--   stat_summary( -->
+<!--     fun = "median", -->
+<!--     geom = "text", -->
+<!--     aes(label = after_stat(round(y, 2))), -->
+<!--     vjust = -0.5, -->
+<!--     color = bivariate_blue, -->
+<!--     size = 2.5 -->
+<!--   ) + -->
+<!--   labs( -->
+<!--     x = "Vehicle Type", -->
+<!--     y = "Final Fare (INR)", -->
+<!--     title = "Final Fare vs Vehicle Type" -->
+<!--   ) + -->
+<!--   theme_minimal(base_size = 10) -->
+<!-- ``` -->
+
+<!-- Fare distributions differ across vehicle types. In the raw data, the mean fares range from about `r round(min(tapply(cab$Final_Fare, cab$Type_of_vehicle, mean)),0)` INR to `r round(max(tapply(cab$Final_Fare, cab$Type_of_vehicle, mean)),0)` INR across the five vehicle categories. There is overlap between distributions, so vehicle type should be considered together with other variables. -->
+
+### Final Fare vs City
+
+```{r city-fare-box, fig.cap="Final-fare Distributions across Cities.", fig.pos="H"}
+ggplot(cab, aes(x = City, y = Final_Fare)) +
+  geom_boxplot(
+    fill = boxplot_fill,
+    color = bivariate_blue
+  ) +
+  stat_summary(
+    fun = "median",
+    geom = "text",
+    aes(label = after_stat(round(y, 2))),
+    vjust = -0.5,
+    color = bivariate_blue,
+    size = 2.5
+  ) +
+  labs(
+    x = "City",
+    y = "Final Fare (INR)",
+    title = "Final Fare vs City"
+  ) +
+  theme_minimal(base_size = 10) +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
+```
+
+The distributions are not identical across cities. Median fares differ and there is substantial overlap between cities. City differences should therefore be interpreted together with distance, vehicle type and surge.
+
+### Surge Multiplier vs Demand-Supply Ratio
+
+```{r ratio-surge, fig.cap="Demand-Supply Ratio vs Surge Multiplier. The x-axis is in log scale because the ratio is strongly right-skewed.", fig.pos="H"}
+ggplot(cab, aes(x = Demand_Supply_Ratio, y = Surge_Multiplier)) +
+  geom_jitter(
+    width = 0.02,
+    height = 0.035,
+    alpha = 0.35,
+    color = bivariate_blue
+  ) +
+  scale_x_log10() +
+  labs(
+    x = "Demand-Supply Ratio",
+    y = "Surge Multiplier",
+    title = "Surge Multiplier vs Demand-Supply Ratio"
+  ) +
+  theme_minimal(base_size = 10)
+```
+
+There is a strong positive monotonic relationship between demand-supply ratio and surge multiplier. The Spearman correlation is `r round(cor(cab$Demand_Supply_Ratio, cab$Surge_Multiplier, method = "spearman"), 3)` and the Pearson correlation is `r round(cor(cab$Demand_Supply_Ratio, cab$Surge_Multiplier), 3)`. The stronger rank correlation reflects the step-like increase in surge multipliers as demand becomes larger.
+
+## Multivariate Analysis
+
+### Distance vs Final Fare vs Surge Multiplier
+
+```{r multivariate-distance, fig.cap="Distance-Fare Relationship shown by Surge Multiplier.", fig.pos="H", fig.width=6.3, fig.height=3.8}
+ggplot(cab, aes(x = Distance_km, y = Final_Fare, color = factor(Surge_Multiplier))) +
+  geom_point(alpha = 0.45, size = 1.2) +
+  labs(x = "Distance (km)", y = "Final Fare (INR)",
+       color = "Surge Multiplier", title = "Distance vs Final Fare vs Surge Multiplier") +
+  theme_minimal(base_size = 9) +
+  theme(legend.position = "right")
+```
+
+The multivariate view reinforces two patterns simultaneously. First, fare increases with trip distance. Second, observations at higher surge multipliers tend to lie above the corresponding distance-fare cloud for lower surge multipliers. This suggests that distance and surge level jointly describe substantial variation in final fare.
+
+### Demand-Supply Ratio vs Surge Multiplier vs Traffic Status
+
+```{r multivariate-ratio, fig.cap="Relationship among Demand-Supply Ratio, Surge Multiplier and Traffic Status.", fig.pos="H", fig.width=6.3, fig.height=3.8}
+ggplot(cab, aes(x = Demand_Supply_Ratio, y = Surge_Multiplier,
+                color = Traffic_Level)) +
+  geom_jitter(width = 0.02, height = 0.035, alpha = 0.40) + 
+  scale_x_log10() +
+  labs(x = "Demand-Supply Ratio (log scale)", y = "Surge Multiplier",
+       color = "Traffic Status", title = "Demand-Supply Ratio vs Surge Multiplier vs Traffic Status") +
+  theme_minimal(base_size = 9)
+```
+
+The threshold-like structure remains visible after distinguishing traffic conditions. The data do not show a simple one-to-one mapping between traffic and surge: observations with the same traffic category can occur across several surge multipliers. This suggests that traffic condition alone is not enough to describe the surge multiplier pattern in this dataset.
+
+# Results
+
+The EDA leads to the following consolidated findings.
+
+**1. Trip distance is strongly associated with final fare.** The Pearson correlation between distance and final fare is `r round(cor(cab$Distance_km, cab$Final_Fare), 3)`, and the scatter-plot shows a clear increasing trend. This is consistent with longer trips having higher base fares.
+
+**2. Surge pricing is associated with higher observed final fares.** The boxplots show an upward shift in fare distributions as the multiplier increases. The observed mean final fare is `r round(mean(cab$Final_Fare), 2)` INR across all rides, while rides at multiplier 1.9 have an average of about `r round(mean(cab$Final_Fare[cab$Surge_Multiplier == 1.9]), 2)` INR.
+
+**3. Vehicle type and city are associated with different fare distributions.** The vehicle-type and city boxplots show differences in medians and spread, but there is substantial overlap. These variables are therefore best treated as part of a broader set of explanatory factors rather than as isolated explanations.
+
+**4. Demand-supply pressure is strongly connected to surge level.** The Spearman correlation of `r round(cor(cab$Demand_Supply_Ratio, cab$Surge_Multiplier, method = "spearman"), 3)` indicates a strong monotonic association. Higher demand relative to available drivers is observed together with higher surge levels.
+
+**5. The multivariate plots show that fare variation is not one-dimensional.** Distance and surge level together organize the final-fare cloud, while traffic does not completely explain the demand-supply/surge relationship.
+
+**Important data-design observation.** The dataset has `Final_Fare` equal to `Base_Fare * Surge_Multiplier` up to rounding error. Therefore, the strong connection between surge multiplier and final fare is partly built into the way the final fare is calculated. It should not be interpreted as independent causal evidence that surge pricing by itself causes higher fares. The more informative exploratory question is how surge is associated with demand-supply pressure and how fare varies jointly with distance, base fare and surge.
+
+# Conclusion
+
+The analysis provides a coherent picture of the cab-fare data. Final fare varies strongly with trip distance, while vehicle type and city are associated with different fare distributions. Surge multipliers are concentrated at discrete levels and are strongly related to the demand-supply ratio. Combining variables in multivariate plots shows that trip distance and surge level jointly organize much of the observed fare variation, whereas traffic condition alone does not provide a complete explanation of surge behavior.
+
+For the problem stated in the introduction, the main implication is that cab fares should be studied as the result of several interacting trip and market variables rather than from a single factor. The present analysis is exploratory and descriptive; it identifies patterns and associations but does not establish causation. A natural next step would be a formal regression or other statistical model for final fare or surge level, accompanied by appropriate model diagnostics and, where possible, validation on independent data.
+
+<!-- ## Reproducibility -->
+
+<!-- The project is designed to be reproduced by placing `UrbanCabFare.csv` in the same directory as this `.Rmd` file and knitting the document to PDF in RStudio or with `rmarkdown::render()`. The analysis uses only the uploaded dataset and standard R packages listed in the setup code. -->
